@@ -1,0 +1,14 @@
+appId: com.degtyar.myapp
+productName: myapp
+directories:
+  output: release
+files:
+  - dist
+  - dist-electron
+mac:
+  target:
+    - dmg
+  category: public.app-category.education
+  # Без нотаризации: при первом запуске разрешить в
+  # «Системные настройки → Конфиденциальность и безопасность».
+  identity: null
