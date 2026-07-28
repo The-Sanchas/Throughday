@@ -11,6 +11,14 @@ const VITE_DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL
 let win: BrowserWindow | null = null
 const PRELOAD = path.join(DIST_ELECTRON, 'preload.js')
 
+// Белый список путей, которые приложение реально открывало.
+// Запись на диск разрешена ТОЛЬКО в эти пути (защита от произвольной записи через IPC).
+const openedPaths = new Set<string>()
+const MD_EXT = /\.(md|markdown|txt)$/i
+function isWritable(p: string): boolean {
+  return openedPaths.has(path.resolve(p)) && MD_EXT.test(p)
+}
+
 function loadView(w: BrowserWindow, view: 'main' | 'notch') {
   const hash = view === 'notch' ? '#notch' : ''
   if (VITE_DEV_SERVER_URL) w.loadURL(VITE_DEV_SERVER_URL + hash)
@@ -100,9 +108,11 @@ function loadFromDisk(filePath: string): LoadedFile | null {
 function openByPath(filePath: string): OpenResult | null {
   const file = loadFromDisk(filePath)
   if (!file) return null
+  openedPaths.add(path.resolve(filePath))
   const store = readStore()
+  const isNew = !(filePath in store.files)
   recordOpen(store, filePath)
-  return { file, state: store.files[filePath] ?? EMPTY_STATE, recent: recentEntries(store) }
+  return { file, state: store.files[filePath] ?? EMPTY_STATE, recent: recentEntries(store), isNew }
 }
 
 async function openFileDialog(): Promise<OpenResult | null> {
@@ -163,17 +173,34 @@ app.whenReady().then(() => {
     const store = readStore()
     const lastFile = store.lastFile
     const file = lastFile ? loadFromDisk(lastFile) : null
+    if (file && lastFile) openedPaths.add(path.resolve(lastFile))
+    const isNew = lastFile ? !(lastFile in store.files) : false
     const state = lastFile ? store.files[lastFile] ?? EMPTY_STATE : EMPTY_STATE
-    return { file, state, recent: recentEntries(store) }
+    return { file, state, recent: recentEntries(store), isNew }
   })
 
   ipcMain.handle('app:openFile', () => openFileDialog())
   ipcMain.handle('app:openPath', (_e, p: string) => openByPath(p))
 
   ipcMain.on('app:saveState', (_e, { path: p, state }: { path: string; state: PersistState }) => {
+    // Прогресс сохраняем только для реально открытых файлов.
+    if (!openedPaths.has(path.resolve(p))) return
     const store = readStore()
     store.files[p] = state
     writeStore(store)
+  })
+
+  ipcMain.on('app:saveFile', (_e, { path: p, content }: { path: string; content: string }) => {
+    // Пишем на диск ТОЛЬКО в ранее открытые markdown-файлы (не доверяем пути из рендерера).
+    if (!isWritable(p)) {
+      console.warn('app:saveFile: запись отклонена для пути', p)
+      return
+    }
+    try {
+      fs.writeFileSync(path.resolve(p), content, 'utf-8')
+    } catch (err) {
+      console.error('Не удалось записать файл', p, err)
+    }
   })
 
   ipcMain.on('app:openExternal', (_e, url: string) => {

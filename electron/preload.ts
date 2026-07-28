@@ -16,11 +16,13 @@ export interface RecentEntry {
   name: string
 }
 
-/** Результат открытия файла: сам файл + его прогресс + обновлённый список недавних. */
+/** Результат открытия файла: сам файл + его прогресс + недавние + новый ли файл. */
 export interface OpenResult {
   file: LoadedFile
   state: PersistState
   recent: RecentEntry[]
+  /** true, если у файла ещё нет сохранённого прогресса (первое открытие). */
+  isNew: boolean
 }
 
 /** Компактная сводка для окна-«чёлки». */
@@ -34,8 +36,12 @@ export interface NotchPayload {
 
 const api = {
   /** Стартовое состояние: последний файл + его прогресс + недавние. */
-  getInitial: (): Promise<{ file: LoadedFile | null; state: PersistState; recent: RecentEntry[] }> =>
-    ipcRenderer.invoke('app:getInitial'),
+  getInitial: (): Promise<{
+    file: LoadedFile | null
+    state: PersistState
+    recent: RecentEntry[]
+    isNew: boolean
+  }> => ipcRenderer.invoke('app:getInitial'),
 
   /** Диалог выбора .md. */
   openFile: (): Promise<OpenResult | null> => ipcRenderer.invoke('app:openFile'),
@@ -46,6 +52,10 @@ const api = {
   /** Сохранить состояние конкретного файла (по пути). */
   saveState: (path: string, state: PersistState): void =>
     ipcRenderer.send('app:saveState', { path, state }),
+
+  /** Записать новое содержимое markdown-файла на диск. */
+  saveFile: (path: string, content: string): void =>
+    ipcRenderer.send('app:saveFile', { path, content }),
 
   /** Открыть ссылку в системном браузере. */
   openExternal: (url: string): void => ipcRenderer.send('app:openExternal', url),

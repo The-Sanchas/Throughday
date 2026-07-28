@@ -14,6 +14,10 @@ export interface PlanItem {
   dayNumbers: number[]
   /** Можно ли отметить выполненным (день/чекбокс). */
   trackable: boolean
+  /** Исходное состояние чекбокса `- [x]` из файла (для generic-чеклистов). */
+  checked?: boolean
+  /** Номер исходной строки (0-based) — для записи чекбокса обратно в файл. */
+  line?: number
   raw: string
 }
 

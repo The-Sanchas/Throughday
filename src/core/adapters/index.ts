@@ -1,10 +1,11 @@
 import type { NormalizedPlan } from '../model'
 import type { PlanAdapter } from './types'
 import { devopsAdapter } from './devops'
+import { genericAdapter } from './generic'
 import { rawAdapter } from './raw'
 
 // Порядок не важен — выбор по максимальной уверенности detect().
-export const ADAPTERS: PlanAdapter[] = [devopsAdapter, rawAdapter]
+export const ADAPTERS: PlanAdapter[] = [devopsAdapter, genericAdapter, rawAdapter]
 
 /** Разобрать markdown лучшим подходящим адаптером. */
 export function parseAny(md: string): NormalizedPlan {

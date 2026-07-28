@@ -44,8 +44,13 @@ export function createNotch({ preload, loadInto, onClosed }: CreateOpts) {
     webPreferences: { preload },
   })
   // Уровень выше системного меню + видимость на всех рабочих столах и поверх фуллскрина.
+  // skipTransformProcessType: НЕ переводить приложение в режим «аксессуар»,
+  // иначе иконка пропадает из дока.
   notchWin.setAlwaysOnTop(true, 'screen-saver')
-  notchWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+  notchWin.setVisibleOnAllWorkspaces(true, {
+    visibleOnFullScreen: true,
+    skipTransformProcessType: true,
+  })
   place(false)
   loadInto(notchWin)
 

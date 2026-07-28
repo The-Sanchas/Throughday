@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { parseAny } from './core/adapters'
 import { flattenItems, sectionItems } from './core/model'
 import type { NormalizedPlan, PlanItem, PlanSection } from './core/model'
@@ -10,7 +10,7 @@ import TodayView from './components/TodayView'
 import CalendarView from './components/CalendarView'
 import ItemList from './components/ItemList'
 import ItemDetail from './components/ItemDetail'
-import RawView from './components/RawView'
+import TextView from './components/TextView'
 import EmptyState from './components/EmptyState'
 
 export type ViewMode = 'today' | 'course' | 'text'
@@ -33,9 +33,18 @@ export default function App() {
 
   const { done, toggleDone, notes, setNote, startDate, setStartDate } = useAppState(filePath, loadedState)
 
-  function applyFile(content: string, path: string, state: PersistState) {
+  function applyFile(content: string, path: string, state: PersistState, isNew: boolean) {
     const parsed = parseAny(content)
-    setLoadedState(state)
+    // Первое открытие: засеваем прогресс из чекбоксов `- [x]` файла и сохраняем.
+    let effective = state
+    if (isNew) {
+      const checkedIds = flattenItems(parsed).filter((i) => i.checked).map((i) => i.id)
+      if (checkedIds.length) {
+        effective = { ...state, done: [...new Set([...state.done, ...checkedIds])] }
+        window.api.saveState(path, effective)
+      }
+    }
+    setLoadedState(effective)
     setPlan(parsed)
     setFileContent(content)
     setFilePath(path)
@@ -47,12 +56,12 @@ export default function App() {
   }
 
   useEffect(() => {
-    window.api.getInitial().then(({ file, state, recent }) => {
+    window.api.getInitial().then(({ file, state, recent, isNew }) => {
       setRecent(recent)
-      if (file) applyFile(file.content, file.path, state)
+      if (file) applyFile(file.content, file.path, state, isNew)
     })
     const unsub = window.api.onFileLoaded((res) => {
-      applyFile(res.file.content, res.file.path, res.state)
+      applyFile(res.file.content, res.file.path, res.state, res.isNew)
       setRecent(res.recent)
     })
     return unsub
@@ -61,7 +70,7 @@ export default function App() {
   async function handleOpen() {
     const res = await window.api.openFile()
     if (res) {
-      applyFile(res.file.content, res.file.path, res.state)
+      applyFile(res.file.content, res.file.path, res.state, res.isNew)
       setRecent(res.recent)
     }
   }
@@ -69,7 +78,7 @@ export default function App() {
   async function handleOpenPath(p: string) {
     const res = await window.api.openPath(p)
     if (res) {
-      applyFile(res.file.content, res.file.path, res.state)
+      applyFile(res.file.content, res.file.path, res.state, res.isNew)
       setRecent(res.recent)
     }
   }
@@ -80,6 +89,36 @@ export default function App() {
     () => trackables.find((i) => !done.has(i.id))?.id ?? null,
     [trackables, done],
   )
+
+  // Сохранить новое содержимое файла (из редактора) + переразобрать.
+  function saveContent(content: string) {
+    if (!filePath) return
+    window.api.saveFile(filePath, content)
+    setFileContent(content)
+    setPlan(parseAny(content))
+  }
+
+  // Отметить/снять выполнение. Для generic-чеклистов — ещё и записать `[x]`/`[ ]` в файл.
+  function handleToggle(id: string) {
+    const nowDone = !done.has(id)
+    toggleDone(id)
+    if (plan?.format === 'generic' && filePath) {
+      const item = items.find((i) => i.id === id)
+      if (item && item.line != null) {
+        const lines = fileContent.split('\n')
+        if (item.line >= 0 && item.line < lines.length) {
+          lines[item.line] = lines[item.line].replace(/\[[ xX]\]/, nowDone ? '[x]' : '[ ]')
+          const content = lines.join('\n')
+          window.api.saveFile(filePath, content)
+          setFileContent(content)
+        }
+      }
+    }
+  }
+
+  // Стабильная ссылка на актуальный handleToggle для подписки чёлки.
+  const toggleRef = useRef(handleToggle)
+  toggleRef.current = handleToggle
 
   const activeSection: PlanSection | null = useMemo(
     () => (plan && activeSectionId ? plan.sections.find((s) => s.id === activeSectionId) ?? null : null),
@@ -121,13 +160,13 @@ export default function App() {
   }, [notchEnabled, notchPayload])
 
   useEffect(() => {
-    const un1 = window.api.onNotchToggle((id) => toggleDone(id))
+    const un1 = window.api.onNotchToggle((id) => toggleRef.current(id))
     const un2 = window.api.onNotchClosed(() => setNotchEnabled(false))
     return () => {
       un1()
       un2()
     }
-  }, [toggleDone])
+  }, [])
 
   const toggleNotch = useCallback(() => {
     setNotchEnabled((v) => {
@@ -200,14 +239,14 @@ export default function App() {
         <div className="content">
           <div className="content-scroll">
             {mode === 'text' || plan.format === 'raw' ? (
-              <RawView markdown={fileContent} />
+              <TextView content={fileContent} onSave={saveContent} />
             ) : mode === 'today' ? (
               <TodayView
                 plan={plan}
                 trackables={trackables}
                 currentItemId={currentItemId}
                 done={done}
-                onToggle={toggleDone}
+                onToggle={handleToggle}
                 notes={notes}
                 onNote={setNote}
                 startDate={startDate}
@@ -218,7 +257,7 @@ export default function App() {
                 activeSection={activeSection}
                 visibleIds={visibleIds}
                 done={done}
-                onToggle={toggleDone}
+                onToggle={handleToggle}
                 onSelect={setSelected}
                 selectedId={selected?.id ?? null}
                 currentItemId={currentItemId}
@@ -230,7 +269,7 @@ export default function App() {
                 activeSection={activeSection}
                 visibleIds={visibleIds}
                 done={done}
-                onToggle={toggleDone}
+                onToggle={handleToggle}
                 onSelect={setSelected}
                 selectedId={selected?.id ?? null}
                 currentItemId={currentItemId}
@@ -242,7 +281,7 @@ export default function App() {
             <ItemDetail
               item={selected}
               isDone={done.has(selected.id)}
-              onToggle={() => toggleDone(selected.id)}
+              onToggle={() => handleToggle(selected.id)}
               onClose={() => setSelected(null)}
               note={notes[selected.id] ?? ''}
               onNote={(text) => setNote(selected.id, text)}

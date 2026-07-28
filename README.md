@@ -2,7 +2,7 @@
 
 > Turn any markdown plan into a calm, local-first learning companion — day-by-day focus, progress tracking, and a MacBook notch widget.
 
-**Throughday** opens a markdown file and, if it recognizes a day-by-day/week-by-week study plan inside, turns it into an interactive course: a focused "today" view, a course calendar, progress you can check off, per-day notes, real dates, and a live widget that sits in the MacBook notch. Files stay yours — everything is plain markdown on disk, no cloud, no lock-in.
+**Throughday** opens a markdown file and, if it recognizes a day-by-day/week-by-week study plan (or a plain GFM checklist) inside, turns it into an interactive course: a focused "today" view, a course calendar, progress you can check off, per-day notes, real dates, and a live widget that sits in the MacBook notch. Files stay yours — everything is plain markdown on disk, no cloud, no lock-in.
 
 > ⚠️ Early-stage / work in progress. Built and iterated in the open.
 
@@ -17,9 +17,12 @@ Long self-study roadmaps (think a 12–16 month DevOps plan) live and die by two
 
 ## Features
 
-- **Reads any markdown.** Recognized plans become a structured course; anything else renders as a clean reading view.
-- **Three modes** (⌘1 / ⌘2 / ⌘3): **Today** (one day in focus), **Course** (calendar / list), **Text** (read the raw file).
-- **Progress tracking** — check off days, per-module and overall progress, jump to the current day.
+- **Reads any markdown.** A recognized day-by-day plan *or* a GFM checklist (`- [ ]`) becomes a trackable course; anything else opens as a clean reading view.
+- **Three modes** (⌘1 / ⌘2 / ⌘3): **Today** (one day in focus), **Course** (calendar / list), **Text** (read *or edit* the file).
+- **Progress tracking** — check items off, per-section and overall progress, jump to the current item.
+- **Checklists** — any markdown with `- [ ]` / `- [x]` task lists is trackable; toggling in the app writes the checkbox back into the file.
+- **Editing with write-back** — edit the markdown in-app; changes auto-save to disk (with multi-level ⌘Z undo). Files stay the source of truth.
+- **Multiple files** — recent-files list, each file keeps its own progress.
 - **Real dates** — set a start date and days map onto the calendar (5 study days/week, weekends skipped).
 - **Per-day notes**, kept locally alongside your progress.
 - **Notch widget** — the current day + progress live in the MacBook notch, expand on hover, mark done in one click.
@@ -34,7 +37,7 @@ markdown → parseAny() → picks the highest-confidence adapter → NormalizedP
 ```
 
 - `NormalizedPlan → PlanSection[] (nested) → PlanItem[]` — one shape the whole UI renders (`src/core/model.ts`).
-- Adapters (`src/core/adapters/`): `devops` (the day-by-day format used by the sample), `raw` (fallback markdown reader). More to come (generic checklists).
+- Adapters (`src/core/adapters/`): `devops` (the day-by-day format used by the sample), `generic` (any markdown with GFM `- [ ]` checklists), `raw` (fallback markdown reader).
 - `NormalizedPlan.hasSchedule` decides whether the calendar shows.
 
 Try it on the included [`examples/devops-daily-plan.md`](examples/devops-daily-plan.md).
@@ -73,11 +76,24 @@ The bundled adapter recognizes a format like:
 - `## МОДУЛЬ N. Title` → module, `### Неделя …` → week, `- **ДN [type]** topic — sources` → a day.
 - Types: `[Т]` theory, `[П]` practice, `[Т+П]` mixed, `[—]` buffer. Ranges like `Д41–43` expand.
 
+Or just use a plain checklist — any headings + GFM task lists work:
+
+```markdown
+# My plan
+
+## Week 1
+- [x] Set up the environment
+- [ ] Read the docs
+- [ ] Build a prototype
+```
+
+Headings become sections, `- [ ]` / `- [x]` become trackable items, and checking one off writes back into the file.
+
 ## Roadmap
 
-- [ ] Per-file progress + recent files (multiple plans)
-- [ ] Generic adapter: any markdown with headings + `- [ ]` task lists
-- [ ] Edit mode — check off / edit writes back to the `.md`
+- [x] Per-file progress + recent files (multiple plans)
+- [x] Generic adapter: any markdown with headings + `- [ ]` task lists
+- [x] Edit mode — check off / edit writes back to the `.md`
 - [ ] Streaks, stats, projected finish date
 - [ ] Adaptive rescheduling (fall behind → the plan shifts)
 - [ ] Cross-platform (Windows / Linux)

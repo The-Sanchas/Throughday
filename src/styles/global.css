@@ -1131,6 +1131,43 @@ a:hover {
   margin: 0;
 }
 
+/* ---------- Text editor mode ---------- */
+.text-view {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.text-view-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.save-status {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-faint);
+}
+.text-editor {
+  width: 100%;
+  max-width: 780px;
+  min-height: 60vh;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.7;
+  padding: 16px 18px;
+  resize: vertical;
+  tab-size: 2;
+}
+.text-editor:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
 .nothing {
   color: var(--text-faint);
   padding: 48px;
