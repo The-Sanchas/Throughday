@@ -11,6 +11,18 @@ export interface PersistState {
   startDate: string | null
 }
 
+export interface RecentEntry {
+  path: string
+  name: string
+}
+
+/** Результат открытия файла: сам файл + его прогресс + обновлённый список недавних. */
+export interface OpenResult {
+  file: LoadedFile
+  state: PersistState
+  recent: RecentEntry[]
+}
+
 /** Компактная сводка для окна-«чёлки». */
 export interface NotchPayload {
   current: { id: string; type: string; topic: string; isDone: boolean } | null
@@ -21,45 +33,44 @@ export interface NotchPayload {
 }
 
 const api = {
-  /** Последний открытый файл + сохранённое состояние при старте. */
-  getInitial: (): Promise<{ file: LoadedFile | null; state: PersistState }> =>
+  /** Стартовое состояние: последний файл + его прогресс + недавние. */
+  getInitial: (): Promise<{ file: LoadedFile | null; state: PersistState; recent: RecentEntry[] }> =>
     ipcRenderer.invoke('app:getInitial'),
 
-  /** Открыть диалог выбора .md-файла. */
-  openFile: (): Promise<LoadedFile | null> => ipcRenderer.invoke('app:openFile'),
+  /** Диалог выбора .md. */
+  openFile: (): Promise<OpenResult | null> => ipcRenderer.invoke('app:openFile'),
 
-  /** Сохранить всё состояние (прогресс, заметки, дата старта). */
-  saveState: (state: PersistState): void => ipcRenderer.send('app:saveState', state),
+  /** Открыть конкретный путь (напр. из недавних) без диалога. */
+  openPath: (path: string): Promise<OpenResult | null> => ipcRenderer.invoke('app:openPath', path),
+
+  /** Сохранить состояние конкретного файла (по пути). */
+  saveState: (path: string, state: PersistState): void =>
+    ipcRenderer.send('app:saveState', { path, state }),
 
   /** Открыть ссылку в системном браузере. */
   openExternal: (url: string): void => ipcRenderer.send('app:openExternal', url),
 
-  /** Подписка на открытие файла из меню «Файл → Открыть план…». */
-  onFileLoaded: (cb: (file: LoadedFile) => void): (() => void) => {
-    const listener = (_evt: unknown, file: LoadedFile) => cb(file)
+  /** Открытие файла из меню «Файл → Открыть план…». */
+  onFileLoaded: (cb: (result: OpenResult) => void): (() => void) => {
+    const listener = (_evt: unknown, result: OpenResult) => cb(result)
     ipcRenderer.on('file-loaded', listener)
     return () => ipcRenderer.removeListener('file-loaded', listener)
   },
 
-  // ---- Чёлка (управляется из основного окна) ----
+  // ---- Чёлка ----
   enableNotch: (): void => ipcRenderer.send('notch:enable'),
   disableNotch: (): void => ipcRenderer.send('notch:disable'),
-  /** Отправить свежую сводку в окно-чёлку. */
   sendNotchData: (payload: NotchPayload): void => ipcRenderer.send('notch:data', payload),
-  /** Основное окно: узнать о нажатии «Выполнено» в чёлке. */
   onNotchToggle: (cb: (dayId: string) => void): (() => void) => {
     const listener = (_e: unknown, id: string) => cb(id)
     ipcRenderer.on('notch:toggle', listener)
     return () => ipcRenderer.removeListener('notch:toggle', listener)
   },
-  /** Основное окно: узнать, что чёлку закрыли (напр. пользователем). */
   onNotchClosed: (cb: () => void): (() => void) => {
     const listener = () => cb()
     ipcRenderer.on('notch:closed', listener)
     return () => ipcRenderer.removeListener('notch:closed', listener)
   },
-
-  // ---- Внутри окна-чёлки ----
   onNotchData: (cb: (payload: NotchPayload) => void): (() => void) => {
     const listener = (_e: unknown, p: NotchPayload) => cb(p)
     ipcRenderer.on('notch:data', listener)

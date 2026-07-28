@@ -141,6 +141,47 @@ a:hover {
 .btn-primary:hover {
   filter: brightness(1.06);
 }
+.recent {
+  margin-top: 30px;
+  text-align: left;
+}
+.recent-label {
+  margin-bottom: 10px;
+  text-align: center;
+}
+.recent-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.recent-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 14px;
+  border-radius: 9px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  text-align: left;
+  width: 100%;
+}
+.recent-card:hover {
+  background: var(--panel-2);
+  border-color: var(--border-2);
+}
+.recent-name {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--text);
+}
+.recent-path {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 /* ---------- Sidebar ---------- */
 .sidebar {

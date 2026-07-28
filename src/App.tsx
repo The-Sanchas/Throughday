@@ -3,7 +3,7 @@ import { parseAny } from './core/adapters'
 import { flattenItems, sectionItems } from './core/model'
 import type { NormalizedPlan, PlanItem, PlanSection } from './core/model'
 import { useAppState } from './store/appState'
-import type { PersistState } from '../electron/preload'
+import type { PersistState, RecentEntry } from '../electron/preload'
 import Sidebar from './components/Sidebar'
 import Toolbar from './components/Toolbar'
 import TodayView from './components/TodayView'
@@ -22,7 +22,8 @@ export default function App() {
   const [plan, setPlan] = useState<NormalizedPlan | null>(null)
   const [fileContent, setFileContent] = useState('')
   const [filePath, setFilePath] = useState<string | null>(null)
-  const [initial, setInitial] = useState(EMPTY_STATE)
+  const [loadedState, setLoadedState] = useState<PersistState>(EMPTY_STATE)
+  const [recent, setRecent] = useState<RecentEntry[]>([])
   const [activeSectionId, setActiveSectionId] = useState<string | null>(null)
   const [mode, setMode] = useState<ViewMode>('today')
   const [courseView, setCourseView] = useState<CourseView>('calendar')
@@ -30,10 +31,11 @@ export default function App() {
   const [selected, setSelected] = useState<PlanItem | null>(null)
   const [notchEnabled, setNotchEnabled] = useState(false)
 
-  const { done, toggleDone, notes, setNote, startDate, setStartDate } = useAppState(initial)
+  const { done, toggleDone, notes, setNote, startDate, setStartDate } = useAppState(filePath, loadedState)
 
-  function applyFile(content: string, path: string) {
+  function applyFile(content: string, path: string, state: PersistState) {
     const parsed = parseAny(content)
+    setLoadedState(state)
     setPlan(parsed)
     setFileContent(content)
     setFilePath(path)
@@ -45,17 +47,31 @@ export default function App() {
   }
 
   useEffect(() => {
-    window.api.getInitial().then(({ file, state }) => {
-      setInitial(state)
-      if (file) applyFile(file.content, file.path)
+    window.api.getInitial().then(({ file, state, recent }) => {
+      setRecent(recent)
+      if (file) applyFile(file.content, file.path, state)
     })
-    const unsub = window.api.onFileLoaded((file) => applyFile(file.content, file.path))
+    const unsub = window.api.onFileLoaded((res) => {
+      applyFile(res.file.content, res.file.path, res.state)
+      setRecent(res.recent)
+    })
     return unsub
   }, [])
 
   async function handleOpen() {
-    const file = await window.api.openFile()
-    if (file) applyFile(file.content, file.path)
+    const res = await window.api.openFile()
+    if (res) {
+      applyFile(res.file.content, res.file.path, res.state)
+      setRecent(res.recent)
+    }
+  }
+
+  async function handleOpenPath(p: string) {
+    const res = await window.api.openPath(p)
+    if (res) {
+      applyFile(res.file.content, res.file.path, res.state)
+      setRecent(res.recent)
+    }
   }
 
   const items = useMemo(() => (plan ? flattenItems(plan) : []), [plan])
@@ -146,7 +162,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [trackables.length, plan])
 
-  if (!plan) return <EmptyState onOpen={handleOpen} />
+  if (!plan) return <EmptyState onOpen={handleOpen} recent={recent} onOpenPath={handleOpenPath} />
 
   const trackableTotal = trackables.length
   const trackableDone = trackables.filter((i) => done.has(i.id)).length

@@ -2,37 +2,35 @@ import { app, BrowserWindow, Menu, dialog, ipcMain, shell } from 'electron'
 import path from 'node:path'
 import fs from 'node:fs'
 import { createNotch, destroyNotch, isNotchOpen, pushNotchData, setNotchExpanded } from './notch'
-import type { NotchPayload } from './preload'
+import type { NotchPayload, PersistState, RecentEntry, LoadedFile, OpenResult } from './preload'
 
-// vite-plugin-electron предоставляет эти переменные окружения.
 const DIST_ELECTRON = __dirname
 const DIST = path.join(DIST_ELECTRON, '../dist')
 const VITE_DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL
 
-interface LoadedFile {
-  path: string
-  content: string
-}
-
 let win: BrowserWindow | null = null
-
 const PRELOAD = path.join(DIST_ELECTRON, 'preload.js')
 
-/** Загрузить в окно нужный вид: основной или «чёлку» (по hash-роуту). */
 function loadView(w: BrowserWindow, view: 'main' | 'notch') {
   const hash = view === 'notch' ? '#notch' : ''
-  if (VITE_DEV_SERVER_URL) {
-    w.loadURL(VITE_DEV_SERVER_URL + hash)
-  } else {
-    w.loadFile(path.join(DIST, 'index.html'), view === 'notch' ? { hash: 'notch' } : {})
-  }
+  if (VITE_DEV_SERVER_URL) w.loadURL(VITE_DEV_SERVER_URL + hash)
+  else w.loadFile(path.join(DIST, 'index.html'), view === 'notch' ? { hash: 'notch' } : {})
 }
 
-function configPath() {
-  return path.join(app.getPath('userData'), 'config.json')
+// ---------- Persistent store (v2, per-file) ----------
+interface Store {
+  version: 2
+  files: Record<string, PersistState>
+  recent: string[]
+  lastFile: string | null
 }
-function progressPath() {
+const EMPTY_STATE: PersistState = { done: [], notes: {}, startDate: null }
+
+function storePath() {
   return path.join(app.getPath('userData'), 'progress.json')
+}
+function legacyConfigPath() {
+  return path.join(app.getPath('userData'), 'config.json')
 }
 
 function readJson<T>(file: string, fallback: T): T {
@@ -42,34 +40,79 @@ function readJson<T>(file: string, fallback: T): T {
     return fallback
   }
 }
-function writeJson(file: string, data: unknown) {
+
+function readStore(): Store {
+  const raw = readJson<Record<string, unknown>>(storePath(), {})
+  // Уже v2.
+  if (raw && raw.version === 2) {
+    return {
+      version: 2,
+      files: (raw.files as Record<string, PersistState>) ?? {},
+      recent: (raw.recent as string[]) ?? [],
+      lastFile: (raw.lastFile as string | null) ?? null,
+    }
+  }
+  // Миграция старого формата { done, notes, startDate } → v2 под lastFile из config.json.
+  const legacy = raw as Partial<PersistState>
+  const { lastFile } = readJson<{ lastFile?: string }>(legacyConfigPath(), {})
+  const store: Store = { version: 2, files: {}, recent: [], lastFile: lastFile ?? null }
+  if (lastFile && (legacy.done || legacy.notes || legacy.startDate)) {
+    store.files[lastFile] = {
+      done: legacy.done ?? [],
+      notes: legacy.notes ?? {},
+      startDate: legacy.startDate ?? null,
+    }
+    store.recent = [lastFile]
+  }
+  return store
+}
+
+function writeStore(store: Store) {
   try {
-    fs.writeFileSync(file, JSON.stringify(data, null, 2), 'utf-8')
+    fs.writeFileSync(storePath(), JSON.stringify(store, null, 2), 'utf-8')
   } catch (err) {
-    console.error('Не удалось записать', file, err)
+    console.error('Не удалось записать store', err)
   }
 }
 
-function loadFileFromDisk(filePath: string): LoadedFile | null {
+function recentEntries(store: Store): RecentEntry[] {
+  return store.recent
+    .filter((p) => fs.existsSync(p))
+    .map((p) => ({ path: p, name: path.basename(p) }))
+}
+
+function recordOpen(store: Store, filePath: string) {
+  store.lastFile = filePath
+  store.recent = [filePath, ...store.recent.filter((p) => p !== filePath)].slice(0, 8)
+  writeStore(store)
+  app.addRecentDocument(filePath)
+}
+
+function loadFromDisk(filePath: string): LoadedFile | null {
   try {
-    const content = fs.readFileSync(filePath, 'utf-8')
-    return { path: filePath, content }
+    return { path: filePath, content: fs.readFileSync(filePath, 'utf-8') }
   } catch {
     return null
   }
 }
 
-/** Показать диалог выбора .md, прочитать и запомнить как «последний открытый». */
-async function openFileDialog(): Promise<LoadedFile | null> {
+/** Открыть путь: прочитать, записать в недавние, вернуть файл+состояние+недавние. */
+function openByPath(filePath: string): OpenResult | null {
+  const file = loadFromDisk(filePath)
+  if (!file) return null
+  const store = readStore()
+  recordOpen(store, filePath)
+  return { file, state: store.files[filePath] ?? EMPTY_STATE, recent: recentEntries(store) }
+}
+
+async function openFileDialog(): Promise<OpenResult | null> {
   const result = await dialog.showOpenDialog({
-    title: 'Открыть план обучения',
+    title: 'Открыть план',
     filters: [{ name: 'Markdown', extensions: ['md', 'markdown', 'txt'] }],
     properties: ['openFile'],
   })
   if (result.canceled || result.filePaths.length === 0) return null
-  const loaded = loadFileFromDisk(result.filePaths[0])
-  if (loaded) writeJson(configPath(), { lastFile: loaded.path })
-  return loaded
+  return openByPath(result.filePaths[0])
 }
 
 function createWindow() {
@@ -79,15 +122,10 @@ function createWindow() {
     minWidth: 900,
     minHeight: 600,
     titleBarStyle: 'hiddenInset',
-    backgroundColor: '#0f1117',
-    webPreferences: {
-      preload: PRELOAD,
-    },
+    backgroundColor: '#1b1c1e',
+    webPreferences: { preload: PRELOAD },
   })
-
   loadView(win, 'main')
-
-  // Закрытие основного окна гасит и чёлку.
   win.on('closed', () => {
     destroyNotch()
     win = null
@@ -97,9 +135,7 @@ function createWindow() {
 function buildMenu() {
   const isMac = process.platform === 'darwin'
   const template: Electron.MenuItemConstructorOptions[] = [
-    ...(isMac
-      ? [{ role: 'appMenu' as const }]
-      : []),
+    ...(isMac ? [{ role: 'appMenu' as const }] : []),
     {
       label: 'Файл',
       submenu: [
@@ -107,8 +143,8 @@ function buildMenu() {
           label: 'Открыть план…',
           accelerator: 'CmdOrCtrl+O',
           click: async () => {
-            const loaded = await openFileDialog()
-            if (loaded && win) win.webContents.send('file-loaded', loaded)
+            const res = await openFileDialog()
+            if (res && win) win.webContents.send('file-loaded', res)
           },
         },
         { type: 'separator' },
@@ -123,32 +159,24 @@ function buildMenu() {
 }
 
 app.whenReady().then(() => {
-  // Начальное состояние: последний открытый файл + сохранённое состояние.
   ipcMain.handle('app:getInitial', () => {
-    const { lastFile } = readJson<{ lastFile?: string }>(configPath(), {})
-    const file = lastFile ? loadFileFromDisk(lastFile) : null
-    const state = readJson(progressPath(), {
-      done: [] as string[],
-      notes: {} as Record<string, string>,
-      startDate: null as string | null,
-    })
-    return {
-      file,
-      state: {
-        done: state.done ?? [],
-        notes: state.notes ?? {},
-        startDate: state.startDate ?? null,
-      },
-    }
+    const store = readStore()
+    const lastFile = store.lastFile
+    const file = lastFile ? loadFromDisk(lastFile) : null
+    const state = lastFile ? store.files[lastFile] ?? EMPTY_STATE : EMPTY_STATE
+    return { file, state, recent: recentEntries(store) }
   })
 
   ipcMain.handle('app:openFile', () => openFileDialog())
+  ipcMain.handle('app:openPath', (_e, p: string) => openByPath(p))
 
-  ipcMain.on('app:saveState', (_evt, state: unknown) => {
-    writeJson(progressPath(), state)
+  ipcMain.on('app:saveState', (_e, { path: p, state }: { path: string; state: PersistState }) => {
+    const store = readStore()
+    store.files[p] = state
+    writeStore(store)
   })
 
-  ipcMain.on('app:openExternal', (_evt, url: string) => {
+  ipcMain.on('app:openExternal', (_e, url: string) => {
     if (/^https?:\/\//i.test(url)) shell.openExternal(url)
   })
 
@@ -164,7 +192,6 @@ app.whenReady().then(() => {
   ipcMain.on('notch:disable', () => destroyNotch())
   ipcMain.on('notch:data', (_e, payload: NotchPayload) => pushNotchData(payload))
   ipcMain.on('notch:setExpanded', (_e, expanded: boolean) => setNotchExpanded(expanded))
-  // Нажатие «Выполнено» в чёлке → в основное окно (единый источник правды).
   ipcMain.on('notch:toggle', (_e, dayId: string) => win?.webContents.send('notch:toggle', dayId))
 
   buildMenu()
@@ -172,6 +199,13 @@ app.whenReady().then(() => {
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
+  })
+
+  // Открытие через Dock / «Файл → Открыть недавние» (macOS).
+  app.on('open-file', (event, p) => {
+    event.preventDefault()
+    const res = openByPath(p)
+    if (res && win) win.webContents.send('file-loaded', res)
   })
 })
 
