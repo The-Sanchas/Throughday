@@ -1,5 +1,5 @@
-appId: com.degtyar.myapp
-productName: myapp
+appId: com.degtyar.throughday
+productName: Throughday
 directories:
   output: release
 files:

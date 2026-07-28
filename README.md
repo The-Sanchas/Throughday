@@ -1,8 +1,8 @@
-# myapp
+# Throughday
 
 > Turn any markdown plan into a calm, local-first learning companion — day-by-day focus, progress tracking, and a MacBook notch widget.
 
-**myapp** opens a markdown file and, if it recognizes a day-by-day/week-by-week study plan inside, turns it into an interactive course: a focused "today" view, a course calendar, progress you can check off, per-day notes, real dates, and a live widget that sits in the MacBook notch. Files stay yours — everything is plain markdown on disk, no cloud, no lock-in.
+**Throughday** opens a markdown file and, if it recognizes a day-by-day/week-by-week study plan inside, turns it into an interactive course: a focused "today" view, a course calendar, progress you can check off, per-day notes, real dates, and a live widget that sits in the MacBook notch. Files stay yours — everything is plain markdown on disk, no cloud, no lock-in.
 
 > ⚠️ Early-stage / work in progress. Built and iterated in the open.
 
@@ -13,7 +13,7 @@
 
 ## Why
 
-Long self-study roadmaps (think a 12–16 month DevOps plan) live and die by two things: seeing your progress, and knowing what to do *today*. Most people keep these plans as a markdown file and then never look at them. myapp makes that file the source of truth and wraps a daily habit loop around it — without moving your data into yet another cloud app.
+Long self-study roadmaps (think a 12–16 month DevOps plan) live and die by two things: seeing your progress, and knowing what to do *today*. Most people keep these plans as a markdown file and then never look at them. Throughday makes that file the source of truth and wraps a daily habit loop around it — without moving your data into yet another cloud app.
 
 ## Features
 
@@ -23,7 +23,7 @@ Long self-study roadmaps (think a 12–16 month DevOps plan) live and die by two
 - **Real dates** — set a start date and days map onto the calendar (5 study days/week, weekends skipped).
 - **Per-day notes**, kept locally alongside your progress.
 - **Notch widget** — the current day + progress live in the MacBook notch, expand on hover, mark done in one click.
-- **Local-first** — progress in `~/Library/Application Support/myapp/`, your plan stays a plain `.md`.
+- **Local-first** — progress in `~/Library/Application Support/Throughday/`, your plan stays a plain `.md`.
 
 ## How it works
 
@@ -55,7 +55,7 @@ npm run build:mac  # produces an unsigned .dmg in release/
 Builds are **unsigned** (no Apple Developer ID). On recent macOS, Gatekeeper may block or quarantine an unsigned app. For local development the `predev` script strips the quarantine flag from the bundled Electron binary automatically. For a built `.dmg`, remove quarantine once after install:
 
 ```bash
-xattr -dr com.apple.quarantine /Applications/myapp.app
+xattr -dr com.apple.quarantine /Applications/Throughday.app
 ```
 
 ## Writing a plan it understands

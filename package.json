@@ -1,7 +1,7 @@
 {
-  "name": "myapp",
+  "name": "throughday",
   "version": "0.1.0",
-  "description": "Помощник по обучению: превращает поурочный markdown-план в приложение с календарём и трекингом прогресса",
+  "description": "Throughday — local-first markdown learning-plan tracker: turns a day-by-day plan into a course with a focus view, progress, real dates and a MacBook notch widget",
   "author": "a.degtyar@mycredit.ua",
   "main": "dist-electron/main.js",
   "scripts": {
